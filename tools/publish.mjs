@@ -155,9 +155,15 @@ function build() {
   }
 
   // 公开仓的隐私替换：把真实账号名换掉，保留说明性文字
-  const REDACT = [
-    ['陪伴佳韵大肥鱼', '（你的微信号）'],
-  ]
+  // 替换表放在库外（E:\dsh-home\credentials\redact.json），脚本本身要能公开
+  const REDACT = (() => {
+    try {
+      const raw = JSON.parse(readFileSync('E:\\dsh-home\\credentials\\redact.json', 'utf8'))
+      return Array.isArray(raw.pairs) ? raw.pairs : []
+    } catch {
+      return []
+    }
+  })()
   for (const [find, repl] of REDACT) {
     for (const dir of [wx, six, lib]) {
       const walk = (d) => {
