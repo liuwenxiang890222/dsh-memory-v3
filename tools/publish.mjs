@@ -196,7 +196,9 @@ function publish(dir, repo, cred) {
   try { git(dir, ['remote', 'remove', 'origin']) } catch { /* 还没有远端 */ }
   git(dir, ['remote', 'add', 'origin', `https://${cred.user}:${cred.token}@gitee.com/${cred.user}/${repo}.git`])
   try {
-    git(dir, ['push', '-u', 'origin', branch])
+    // 快照仓：远端永远以本地这份为准。所以允许强推——
+    // 前提是只在本地改，不要在 Gitee 网页上直接编辑，否则会被覆盖。
+    git(dir, ['push', '-u', 'origin', branch, '--force'])
   } finally {
     // 令牌只活在这一次 push 里
     try { git(dir, ['remote', 'set-url', 'origin', clean]) } catch { /* ignore */ }
