@@ -83,3 +83,15 @@ node tools\sync.mjs status   # 看云端文件数和最后同步时间
 - 不传的：`legacy\`（历史归档，100MB 级）、`staging\`、`wrapup-request.json`、`.sync-state.json`
 - 状态文件 `.sync-state.json` 记着每个文件上次推上去的哈希；本地删了文件，云端不会跟着删（只增不删，安全优先）
 - 换机器恢复：装好插件 → `pull` → 库文件回来；`legacy\` 不在同步范围，需要单独拷
+
+## 发布到 Gitee
+
+`ash
+node tools\publish.mjs          # 重建副本 → 提交 → 推送
+node tools\publish.mjs --dry    # 只看要改什么，不提交
+`
+
+- 三份副本生成到 `E:\dsh-work\publish\`：库、六识、微信
+- **不是复制完再删**：会话原文、画像、判断、配置、凭证、运行时状态，从一开始就不复制
+- 凭证在 `E:\dsh-home\credentials\gitee.json`（`user` / `token`），**不在库里**，也不随库同步
+- 远端是快照仓：允许强推，**只在本地改**；在 Gitee 网页上直接编辑会被下次脚本覆盖

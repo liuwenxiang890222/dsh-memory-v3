@@ -21,6 +21,9 @@
 import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { readdirSync } from 'node:fs'
+
+const readFileSyncSafe = (d) => { try { return readdirSync(d) } catch { return [] } }
 
 const LIB = 'E:\\dsh-memory-v3'
 const WORK = 'E:\\dsh-work\\default-workspace'
@@ -28,7 +31,7 @@ const OUT = 'E:\\dsh-work\\publish'
 const CRED = 'E:\\dsh-home\\credentials\\gitee.json'
 const DRY = process.argv.includes('--dry')
 
-const SKIP_DIRS = new Set(['__pycache__', 'node_modules', '.git', 'dist', 'installers', 'logs'])
+const SKIP_DIRS = new Set(['__pycache__', 'node_modules', '.git', 'dist', 'installers', 'logs', 'out', 'screenshots'])
 const SKIP_FILES = new Set([
   'plugin-state.json', 'allow.json', 'personas.json', 'setup.json', 'reminder-state.json',
   '.sync-state.json', 'settings.json', 'wrapup-request.json',
@@ -87,6 +90,7 @@ function copyTree(src, dst, { keepDirs = null } = {}) {
       const base = path.basename(from)
       if (SKIP_DIRS.has(base) || SKIP_FILES.has(base)) return false
       if (base.endsWith('.bak') || /\.bak-\d+$/.test(base)) return false
+      if (base.endsWith('.log')) return false
       if (keepDirs && from !== src) {
         const rel = path.relative(src, from)
         const top = rel.split(path.sep)[0]
@@ -148,6 +152,26 @@ function build() {
   copyFiles(wxSrc, wx, ['index.js', 'client.js', 'package.json', 'cordis.patch.yml', 'README.md'])
   for (const dir of ['sidecar', 'docs', 'locale', 'assets']) {
     if (existsSync(path.join(wxSrc, dir))) copyTree(path.join(wxSrc, dir), path.join(wx, dir))
+  }
+
+  // 公开仓的隐私替换：把真实账号名换掉，保留说明性文字
+  const REDACT = [
+    ['陪伴佳韵大肥鱼', '（你的微信号）'],
+  ]
+  for (const [find, repl] of REDACT) {
+    for (const dir of [wx, six, lib]) {
+      const walk = (d) => {
+        for (const entry of readFileSyncSafe(d)) {
+          const full = path.join(d, entry)
+          if (existsSync(full) && !entry.includes('.')) walk(full)
+          else if (/\.(md|js|json|py|yml)$/.test(entry)) {
+            const text = readFileSync(full, 'utf8')
+            if (text.includes(find)) writeFileSync(full, text.split(find).join(repl), 'utf8')
+          }
+        }
+      }
+      try { walk(dir) } catch { /* ignore */ }
+    }
   }
 
   for (const dir of [lib, six, wx]) {
