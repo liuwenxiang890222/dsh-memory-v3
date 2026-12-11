@@ -130,7 +130,7 @@ function build() {
   // 1) 库：只有结构、工具、模板
   const lib = path.join(OUT, 'dsh-memory-v3')
   fresh(lib)
-  copyFiles(LIB, lib, ['README.md', '能力清单.md'])
+  copyFiles(LIB, lib, ['README.md', '能力清单.md', '闭环度量.md'])
   copyTree(path.join(LIB, 'tools'), path.join(lib, 'tools'))
   for (const [name, title] of Object.entries(TEMPLATES)) {
     writeFileSync(path.join(lib, name), `${title}\n\n> 这里是空的。真正的文件不进仓库。\n`, 'utf8')
