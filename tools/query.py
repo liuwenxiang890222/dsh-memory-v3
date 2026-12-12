@@ -20,6 +20,31 @@ def grams(s):
     if not s: return []
     return [s[i:i+2] for i in range(len(s)-1)] or [s]
 
+USAGE = os.path.join(os.path.dirname(JUDGE), "staging", "usage-stats.json")
+_REC_TAU_DAYS = 30.0      # 近因衰减：30 天减到 1/e
+_FREQ_CAP = 20            # 频次封顶
+
+def _usage_weight(num):
+    """时间权重：最近用过的、用得多的，抬一点。没有记录就返回 1.0"""
+    try:
+        import json, datetime
+        stats = json.load(io.open(USAGE, encoding="utf-8"))
+    except Exception:
+        return 1.0
+    rec = stats.get(num)
+    if not rec:
+        return 1.0
+    try:
+        last = datetime.date.fromisoformat(rec.get("last") or "")
+        days = max(0, (datetime.date.today() - last).days)
+    except Exception:
+        days = 365
+    import math
+    recency = math.exp(-days / _REC_TAU_DAYS)              # 0..1
+    freq = min(1.0, math.log1p(rec.get("count", 0)) / math.log1p(_FREQ_CAP))
+    return 1.0 + 0.25 * recency + 0.15 * freq
+
+
 def load_blocks():
     text = io.open(JUDGE, encoding="utf-8").read()
     out = []
@@ -62,6 +87,8 @@ class Index:
         if qv.sum() == 0: return []
         qv *= self.idf; qv /= (np.linalg.norm(qv)+1e-9)
         sims = self._sims(qv)
+        # 时间权重：词面相似 × (1 + 近因 + 频次)
+        sims = np.array([sims[i] * _usage_weight(self.blocks[i][0]) for i in range(len(sims))], dtype=np.float32)
         order = np.argsort(-sims)[:k]
         res = [(self.blocks[i][0], self.blocks[i][1], float(sims[i])) for i in order if sims[i] > 0.01]
         # 兜底：最高分太低时，退回原始（不清洗）问法再查一次
