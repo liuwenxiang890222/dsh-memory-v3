@@ -138,3 +138,9 @@ node tools\publish.mjs --dry    # 只看要改什么，不提交
 - 近因 30 天衰减到 1/e
 - 频次封顶 20 次（防止一条老判断靠刷次数霸榜）
 - 实测：一条用了 3 次的判断，分数从 0.21 升到 0.44，同时 9 题命中率没退步
+
+## 插件封装（可选）
+
+`plugin/` 目录是那五个工具的 DSH 插件封装（`@local/dsh-memory-v3`）。**装了它，模型可以直接调用 `memory_query` / `memory_find_session` / `memory_stats` / `memory_mark_used`，不用自己敲 python 命令。**
+
+装法：把它放进 DSH 的 profile 的 `packages/` 或作为本地 bundle 链接，然后重启。**`plugin/index.js` 里写死了两个路径**（库目录、python 位置），换机器要改。

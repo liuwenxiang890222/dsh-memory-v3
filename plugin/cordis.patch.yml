@@ -1,0 +1,6 @@
+- insert:
+    - id: dsh-memory-v3
+      name: '@local/dsh-memory-v3'
+      config:
+        # 新机部署只改这一处：记忆库放在哪。
+        memoryDir: 'E:\dsh-memory-v3'

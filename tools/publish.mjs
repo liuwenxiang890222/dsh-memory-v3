@@ -131,6 +131,14 @@ function build() {
   const lib = path.join(OUT, 'dsh-memory-v3')
   fresh(lib)
   copyFiles(LIB, lib, ['README.md', '能力清单.md', '闭环度量.md', '更新记录.md'])
+
+// 插件封装：把那几个 Python 工具包成 DSH 工具（别人装了能直接调用，不用敲命令）
+const panelSrc = path.join(WORK, 'dsh-memory-v3-panel')
+const panelDst = path.join(lib, 'plugin')
+if (existsSync(panelSrc)) {
+  mkdirSync(panelDst, { recursive: true })
+  copyFiles(panelSrc, panelDst, ['index.js', 'client.js', 'package.json', 'cordis.patch.yml', 'icon.svg'])
+}
   copyTree(path.join(LIB, 'tools'), path.join(lib, 'tools'))
   for (const [name, title] of Object.entries(TEMPLATES)) {
     writeFileSync(path.join(lib, name), `${title}\n\n> 这里是空的。真正的文件不进仓库。\n`, 'utf8')
