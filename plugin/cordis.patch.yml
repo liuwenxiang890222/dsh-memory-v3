@@ -4,3 +4,18 @@
       config:
         # 新机部署只改这一处：记忆库放在哪。
         memoryDir: 'E:\dsh-memory-v3'
+        # —— 触发钩子（2026-12-13 加）——
+        # 每次你的消息进来，先用「判断的条件」做一次匹配；命中了就在上下文里加一行提示
+        # （只给编号和标题，不给正文；要不要查由模型自己判断）。
+        #
+        # 调参指南：
+        #   误报太多（老是提示不相关的）→ 把 threshold 调高（0.5 / 0.6）
+        #   老是漏（该提示的没提示）    → 把 threshold 调低（0.3）
+        #   strongIdf 是"多稀有的词才算数"：调高更保守，调低更容易命中
+        #   maxPerSession 是每个会话最多提示几次：0 = 不限
+        trigger:
+          enabled: true
+          threshold: 0.35
+          strongIdf: 4.5
+          dedupePerSession: true
+          maxPerSession: 3

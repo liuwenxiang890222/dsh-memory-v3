@@ -19,7 +19,7 @@
  * 仓库是给人看的，那些东西不该进。
  */
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { readdirSync } from 'node:fs'
 
@@ -108,20 +108,33 @@ function copyFiles(srcDir, dstDir, names) {
   }
 }
 
+/** git 把 .git/objects 下的文件设成只读，Windows 上 rmSync 会 EPERM；先摘掉只读位。 */
+function clearReadonly(dir) {
+  if (!existsSync(dir)) return
+  const walk = (p) => {
+    let st
+    try { st = statSync(p) } catch { return }
+    if (st.isDirectory()) {
+      let entries = []
+      try { entries = readdirSync(p) } catch { return }
+      for (const entry of entries) walk(path.join(p, entry))
+      try { chmodSync(p, 0o777) } catch { /* 忽略 */ }
+    } else {
+      try { chmodSync(p, 0o666) } catch { /* 忽略 */ }
+    }
+  }
+  walk(dir)
+}
+
 function fresh(dir) {
-  // 保留 .git：副本要能接着上次的提交走，否则每次都会变成「无关的两条历史」
-  const keep = path.join(dir, '.git')
-  if (existsSync(keep)) {
-    const save = path.join(path.dirname(dir), path.basename(dir) + '.gitsave')
-    rmSync(save, { recursive: true, force: true })
-    cpSync(keep, save, { recursive: true })
-    rmSync(dir, { recursive: true, force: true })
-    mkdirSync(dir, { recursive: true })
-    cpSync(save, keep, { recursive: true })
-    rmSync(save, { recursive: true, force: true })
-  } else {
-    rmSync(dir, { recursive: true, force: true })
-    mkdirSync(dir, { recursive: true })
+  // .git 原地不动，只清掉工作区文件：副本要能接着上次的提交走，
+  // 而且整体删目录会撞上 .git/objects 的只读位（Windows 上 EPERM）。
+  mkdirSync(dir, { recursive: true })
+  for (const entry of readdirSync(dir)) {
+    if (entry === '.git') continue
+    const target = path.join(dir, entry)
+    clearReadonly(target)
+    rmSync(target, { recursive: true, force: true })
   }
 }
 
@@ -137,7 +150,7 @@ const panelSrc = path.join(WORK, 'dsh-memory-v3-panel')
 const panelDst = path.join(lib, 'plugin')
 if (existsSync(panelSrc)) {
   mkdirSync(panelDst, { recursive: true })
-  copyFiles(panelSrc, panelDst, ['index.js', 'client.js', 'package.json', 'cordis.patch.yml', 'icon.svg'])
+  copyFiles(panelSrc, panelDst, ['index.js', 'client.js', 'matcher.js', 'package.json', 'cordis.patch.yml', 'icon.svg'])
 }
   copyTree(path.join(LIB, 'tools'), path.join(lib, 'tools'))
   for (const [name, title] of Object.entries(TEMPLATES)) {

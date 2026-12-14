@@ -3,10 +3,32 @@
 // 不展示、不解析、不修改任何记忆内容。
 
 import { readFile, writeFile } from 'node:fs/promises'
+import { appendFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { TriggerIndex, DEFAULT_JUDGE } from './matcher.js'
+
+// 注入上下文必须是一条完整 UserMessage：Agent 在 agent.ts:447 直接读 message.source.kind，
+// 少了 source 整轮就抛 "Cannot read properties of undefined (reading 'kind')"
+// —— 2026-12-13 那次整场会话连挂 10 轮就是缺这个字段。
+// kind 用生产者自己的名字（MessageSourceMap 是可扩展的，未知 kind 一律按不透明内容处理）。
+function contextMessage(text) {
+  return {
+    id: randomUUID(),
+    role: 'user',
+    content: [{ type: 'text', text }],
+    source: { kind: 'memory-v3' },
+  }
+}
+
+// 判断标题本身就以「J-0072 · 」开头，别再打一遍编号（2026-12-13 实测提示成了「J-0072 · J-0072 · …」）。
+function hintLabel(best) {
+  const title = String(best.title || '').replace(/^J-\d+\s*·\s*/, '')
+  return `${best.num} · ${title}`
+}
 
 
 // ---------- 记忆库工具（2026-12-11 加） ----------
@@ -60,9 +82,14 @@ function wakeAgent() {
   for (let i = liveAgents.length - 1; i >= 0; i -= 1) {
     const agent = liveAgents[i]
     try {
+      // 同样是完整 UserMessage：裸对象会让下一轮在读 source.kind 时炸掉。
+      // 叫醒空闲的 agent 用 followup（排一个回合），inject 只是插进当前步。
+      if (agent && typeof agent.followup === 'function') {
+        agent.followup(contextMessage('整理记忆库'))
+        return true
+      }
       if (agent && typeof agent.inject === 'function') {
-        agent.inject({ role: 'user', content: [{ type: 'text', text: '整理记忆库' }] })
-        if (typeof agent.followup === 'function') agent.followup()
+        agent.inject(contextMessage('整理记忆库'))
         return true
       }
     } catch { /* 试下一个 */ }
@@ -191,6 +218,77 @@ async function ensureArrange(svcCtx) {
 }
 
 export function apply(ctx, config) {
+  // —— 触发索引：拿每条判断的「条件」当触发词，消息进来时匹配 ——
+  // 触发参数全部走 Config（见 cordis.patch.yml 的 trigger 段），别在代码里写死
+  const trig = config?.trigger ?? {}
+  const triggerEnabled = trig.enabled !== false
+  const triggerOptions = {
+    threshold: Number(trig.threshold ?? 0.35),
+    strongIdf: Number(trig.strongIdf ?? 4.5),
+  }
+  const dedupe = trig.dedupePerSession !== false
+  const maxPerSession = Number(trig.maxPerSession ?? 3)
+  let triggerIndex = null
+  if (triggerEnabled) {
+    try {
+      triggerIndex = new TriggerIndex(DEFAULT_JUDGE, triggerOptions)
+    } catch (error) {
+      console.warn('[dsh-memory-v3] 触发索引没建起来：', error?.message || error)
+    }
+  }
+  const hinted = new Map()   // agentId -> Set(判断编号)
+  const hintCount = new Map()
+
+  // 根上直接监听：已有的 agent（agent/created 不会为它们再触发）也能收到
+  const rootDispose = ctx.effect(() => {
+    const off = ctx.on('agent/pre-step', async (payload, next) => {
+      const decision = await next()
+      if (!decision || decision.kind !== 'enter') return decision
+      try {
+        const hb = path.join(DIR, 'staging', 'prestep-heartbeat.tsv')
+        try {
+          const { existsSync, writeFileSync } = await import('node:fs')
+          if (!existsSync(hb)) writeFileSync(hb, 'first-fire\t' + new Date().toISOString() + '\n', 'utf8')
+        } catch { /* 心跳失败不影响 */ }
+        if (!triggerIndex) return decision
+        const msgs = decision.messages || []
+        const last = [...msgs].reverse().find((m) => m && m.role === 'user')
+        const text = (last?.content || [])
+          .filter((c) => c && c.type === 'text')
+          .map((c) => c.text)
+          .join(' ')
+          .trim()
+        if (text.length < 6) return decision
+        const best = triggerIndex.best(text, 1)[0]
+        if (!best) return decision
+        const key = String(payload?.agent?.id ?? 'unknown')
+        if (!hinted.has(key)) hinted.set(key, new Set())
+        const seen = hinted.get(key)
+        if (dedupe && seen.has(best.num)) return decision
+        if (maxPerSession > 0 && (hintCount.get(key) || 0) >= maxPerSession) return decision
+        seen.add(best.num)
+        hintCount.set(key, (hintCount.get(key) || 0) + 1)
+        try {
+          appendFileSync(path.join(DIR, 'staging', 'trigger-log.tsv'), [
+            new Date().toISOString().slice(0, 19).replace('T', ' '), key, best.num,
+            best.score.toFixed(3), String(best.title || '').slice(0, 40),
+            text.slice(0, 40).replace(/[\t\n\r]/g, ' '),
+          ].join('\t') + '\n', 'utf8')
+        } catch { /* 日志失败不影响提示 */ }
+        // 走 decision.messages，不改 inbox：之前用 agent.inject() 往 next-step 塞，
+        // 会在回合进行中改动队列，实测第一轮必抛 "reading 'kind'"、重试才正常（12:28:21 turn 5）。
+        const hint = contextMessage(
+          `[记忆库提示] 这条可能相关：${hintLabel(best)}（只用一行提一下，要不要查由你判断）`,
+        )
+        return { ...decision, messages: [...msgs, hint] }
+      } catch {
+        return decision
+      }
+    })
+    return () => { try { off() } catch { /* 已退 */ } }
+  }, 'dsh-memory-v3: 根触发钩子')
+
+
   const configured = String(config?.memoryDir || process.env.DSH_MEMORY_V3_DIR || '').trim()
   if (configured) DIR = configured
 

@@ -144,3 +144,28 @@ node tools\publish.mjs --dry    # 只看要改什么，不提交
 `plugin/` 目录是那五个工具的 DSH 插件封装（`@local/dsh-memory-v3`）。**装了它，模型可以直接调用 `memory_query` / `memory_find_session` / `memory_stats` / `memory_mark_used`，不用自己敲 python 命令。**
 
 装法：把它放进 DSH 的 profile 的 `packages/` 或作为本地 bundle 链接，然后重启。**`plugin/index.js` 里写死了两个路径**（库目录、python 位置），换机器要改。
+
+**实测可用版本：DSH 0.2.2-rc.1 与 0.3.0-rc.1。** 不写 `engines.dsh`——故意的：写死版本上限会把能跑的用户拦在门外，坏了让 agent 自己修。这句话只是路标，不是门槛。
+
+## 触发钩子（2026-12-13 加，实验性）
+
+**问题**：库里 107 条判断，什么时候该查一直靠模型自觉——实测关键词规则命中 0/6，模型自己选组 6/6 但每轮都要扫。
+
+**现在的做法**：**消息进来时，插件拿「每条判断的条件」匹配一次；命中就在上下文里加一行**（只给编号 + 标题，不贴正文；查不查还是模型判断）。
+
+**参数全在插件 `cordis.patch.yml` 的 `trigger:` 段**，不用改代码：`enabled` / `threshold` / `strongIdf` / `dedupePerSession` / `maxPerSession`。
+**调参方向**：误报多就调高 threshold，漏得多就调低。详细见插件 `docs/触发钩子.md`。
+
+**已知短板（实测 7/10）**：问法和条件措辞差太远会漏（"字幕一行最多几个字" 没命中 J-0079）；"卸软件"会误中"给新手讲软件步骤"。
+**更好的方向不是调阈值，是给每条判断加关键词。**
+
+**注入契约（2026-12-13 踩过）**：注入进去的必须是完整 `UserMessage`——`id` + `role` + `content` + `source`。
+少 `source` 时 Agent 在 `agent.ts:447` 读 `message.source.kind` 直接抛 TypeError，整轮报废且不提示原因。
+插件里统一走 `contextMessage(text)`，`source.kind` 用 `'memory-v3'`（未知 kind 按不透明内容处理，不会被当成人发的）。
+
+**注入时机（同日第二课）**：别在 `agent/pre-step` 里用 `agent.inject()` 改 inbox——回合跑到一半动队列，
+第一轮会崩、重试才正常。要加就挂进 `decision.messages` 返回：`{ ...decision, messages: [...msgs, hint] }`，
+它会被采纳并记成普通 `user/message`（原注释「改 messages 不会被采纳」是错的，已证伪）。
+
+**已知覆盖不到**：子代理（subagent）的回合不进这套钩子——实测子代理会话里 `记忆库提示` 0 条、也没有日志。
+要覆盖得另接子 agent 的 ctx，暂不做。
