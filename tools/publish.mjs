@@ -35,6 +35,8 @@ const SKIP_DIRS = new Set(['__pycache__', 'node_modules', '.git', 'dist', 'insta
 const SKIP_FILES = new Set([
   'plugin-state.json', 'allow.json', 'personas.json', 'setup.json', 'reminder-state.json',
   '.sync-state.json', 'settings.json', 'wrapup-request.json',
+  // 微信桥自己写的运行时状态：热键开关、当天抓到的价格。不进仓库。
+  'hotkey.status.json', 'pricing.json',
 ])
 
 const TEMPLATES = {
@@ -63,6 +65,8 @@ reminder-state.json
 .sync-state.json
 settings.json
 wrapup-request.json
+hotkey.status.json
+pricing.json
 credentials*
 .env
 `
