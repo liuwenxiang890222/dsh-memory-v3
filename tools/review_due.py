@@ -2,8 +2,9 @@
 """tools/review_due.py —— 列出该复核的判断（按出处日期算年龄）"""
 import io, os, re, datetime, sys
 
-JUDGE = r"E:\dsh-memory-v3\judgments.md"
-SESS = r"E:\dsh-memory-v3\sessions"
+BASE = os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3")
+JUDGE = os.path.join(BASE, "judgments.md")
+SESS = os.path.join(BASE, "sessions")
 
 def block_date(body):
     m = re.search(r"(\d{4})-(\d{2})-(\d{2})", body)

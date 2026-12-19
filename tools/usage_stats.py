@@ -4,7 +4,7 @@
 """
 import io, os, re, json, datetime, collections
 
-BASE = r"E:\dsh-memory-v3"
+BASE = os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3")
 LOG = os.path.join(BASE, "staging", "query-log.tsv")
 OUT = os.path.join(BASE, "staging", "usage-stats.json")
 

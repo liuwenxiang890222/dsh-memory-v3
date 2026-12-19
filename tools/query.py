@@ -4,7 +4,7 @@ import io, os, re, sys
 from collections import Counter
 import numpy as np
 
-JUDGE = os.environ.get("JUDGMENTS", r"E:\dsh-memory-v3\judgments.md")
+JUDGE = os.environ.get("JUDGMENTS", os.path.join(os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3"), "judgments.md"))
 STOP = ["怎么","什么","为什么","如何","多少","要不要","有没有","是不是","能不能",
         "时候","一下","可以","应该","需要","的话","这样","那样","我们","你们",
         "的时候","之后","之前","还是","或者","以及","因为","所以","但是","而且",
@@ -46,12 +46,16 @@ def _usage_weight(num):
 
 
 def load_blocks():
-    text = io.open(JUDGE, encoding="utf-8").read()
+    text = io.open(JUDGE, encoding="utf-8-sig").read()
     out = []
     for b in re.split(r"^## ", text, flags=re.M)[1:]:
         lines = b.splitlines()
         title = lines[0].strip()
-        out.append((title.split("·")[0].strip(), title, "\n".join(lines[1:])))
+        # 只索引「条件」和「判断」。出处/失效/状态/验 这四行是元数据，
+        # 里面的字样（"第 828 轮"、"怎么做/几步/参数"）会把无关判断顶上来。
+        # 注意「验（补充，2026-12-13）：…」这种写法：标记后面跟的是括号不是冒号。
+        body = [l for l in lines[1:] if not re.match(r"^\s*-\s*(出处|失效|状态|验)[（(：:]", l)]
+        out.append((title.split("·")[0].strip(), title, "\n".join(body)))
     return out
 
 class Index:

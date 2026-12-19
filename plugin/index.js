@@ -3,13 +3,13 @@
 // 不展示、不解析、不修改任何记忆内容。
 
 import { readFile, writeFile } from 'node:fs/promises'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
-import { TriggerIndex, DEFAULT_JUDGE } from './matcher.js'
+import { TriggerIndex } from './matcher.js'
 
 // 注入上下文必须是一条完整 UserMessage：Agent 在 agent.ts:447 直接读 message.source.kind，
 // 少了 source 整轮就抛 "Cannot read properties of undefined (reading 'kind')"
@@ -32,7 +32,17 @@ function hintLabel(best) {
 
 
 // ---------- 记忆库工具（2026-12-11 加） ----------
-const PY = 'C:\\Users\\Administrator\\AppData\\Local\\Programs\\Python\\Python311\\python.exe'
+function findPython() {
+  const fromEnv = String(process.env.DSH_MEMORY_V3_PYTHON || process.env.DSH_SIX_SENSES_PYTHON || '').trim()
+  if (fromEnv) return fromEnv
+  const local = process.env.LOCALAPPDATA || ''
+  for (const ver of ['Python311', 'Python312', 'Python310']) {
+    const candidate = path.join(local, 'Programs', 'Python', ver, 'python.exe')
+    if (existsSync(candidate)) return candidate
+  }
+  return 'python'
+}
+const PY = findPython()
 
 function runScript(script, args, timeoutMs = 120000) {
   return new Promise((resolve) => {
@@ -42,7 +52,7 @@ function runScript(script, args, timeoutMs = 120000) {
     try {
       child = spawn(PY, [script, ...args], {
         windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: 'utf-8' },
+        env: { ...process.env, PYTHONIOENCODING: 'utf-8', DSH_MEMORY_V3_DIR: DIR },
       })
     } catch (error) {
       return resolve({ code: -1, out: '', err: String(error?.message ?? error) })
@@ -71,7 +81,7 @@ function textTool({ name, description, parameters, execute }) {
 const require = createRequire(import.meta.url)
 const PKG_DIR = path.dirname(fileURLToPath(import.meta.url))
 
-let DIR = 'E:\\dsh-memory-v3'
+let DIR = String(process.env.DSH_MEMORY_V3_DIR || '').trim() || path.resolve(PKG_DIR, '..')
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/
 const liveAgents = []
 
@@ -123,7 +133,7 @@ function arrangePrompt(dir) {
 
 四步，都别拖：
 
-1. 落盘：跑 \`${dir}\\tools\\save.mjs\`（node 不在 PATH 就用 \`C:\\Users\\Administrator\\.dsh\\dsh-runtimes\\dsh-primary-runtime\\dependencies\\node\\bin\\node.exe\`），把没归档的会话写进 sessions。
+1. 落盘：跑 \`${dir}\\tools\\save.mjs\`（node 不在 PATH 就把 DSH 自带的 node 目录加进 PATH），把没归档的会话写进 sessions。
 2. 体检：跑 \`${dir}\\tools\\check.mjs\`，有问题先修（缺六要素、出处对不上、便签超四行）。
 3. 收异常：读 \`${dir}\\staging\\alerts.md\`，带 \`[急]\` 的能修就修、修不了写一行「没修：原因」；处理完整段移到 \`staging\\alerts-archive\\<日期>-<时间>.md\`，留一个空文件。**不要删内容，只挪走。**
 4. 补漏 + 同步：
@@ -218,6 +228,8 @@ async function ensureArrange(svcCtx) {
 }
 
 export function apply(ctx, config) {
+  const configured = String(config?.memoryDir || process.env.DSH_MEMORY_V3_DIR || '').trim()
+  if (configured) DIR = configured
   // —— 触发索引：拿每条判断的「条件」当触发词，消息进来时匹配 ——
   // 触发参数全部走 Config（见 cordis.patch.yml 的 trigger 段），别在代码里写死
   const trig = config?.trigger ?? {}
@@ -231,7 +243,7 @@ export function apply(ctx, config) {
   let triggerIndex = null
   if (triggerEnabled) {
     try {
-      triggerIndex = new TriggerIndex(DEFAULT_JUDGE, triggerOptions)
+      triggerIndex = new TriggerIndex(path.join(DIR, 'judgments.md'), triggerOptions)
     } catch (error) {
       console.warn('[dsh-memory-v3] 触发索引没建起来：', error?.message || error)
     }
@@ -288,9 +300,6 @@ export function apply(ctx, config) {
     return () => { try { off() } catch { /* 已退 */ } }
   }, 'dsh-memory-v3: 根触发钩子')
 
-
-  const configured = String(config?.memoryDir || process.env.DSH_MEMORY_V3_DIR || '').trim()
-  if (configured) DIR = configured
 
   // 部署动作（只做一次）：把记忆库登记成一个 Workspace，并挂一条按时刻跑的整理任务。
   // 有它，定时整理的新会话 cwd 就是记忆库本身 —— 写库算份内事，不会再弹"提升到 full access"。

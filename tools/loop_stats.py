@@ -2,7 +2,7 @@
 """tools/loop_stats.py —— 读两个日志，算闭环的三个数"""
 import io, os, datetime, collections
 
-BASE = r"E:\dsh-memory-v3"
+BASE = os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3")
 QLOG = os.path.join(BASE, "staging", "query-log.tsv")
 ULOG = os.path.join(BASE, "staging", "query-useful.tsv")
 

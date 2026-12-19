@@ -1,6 +1,5 @@
 // matcher.js v5 —— 覆盖率按全部查询双字算 + 必须有高稀有命中
 import { readFileSync } from 'node:fs'
-import path from 'node:path'
 
 const STOP = ['怎么','什么','为什么','如何','多少','要不要','有没有','是不是','能不能',
   '时候','一下','可以','应该','需要','的话','我们','你们','还是','或者','因为','所以',
@@ -63,4 +62,3 @@ export class TriggerIndex {
     return scored.slice(0, limit)
   }
 }
-export const DEFAULT_JUDGE = path.join('E:\\dsh-memory-v3', 'judgments.md')

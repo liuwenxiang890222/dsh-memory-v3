@@ -6,7 +6,7 @@
 import io, os, re, sys
 from collections import defaultdict
 
-JUDGE = r"E:\dsh-memory-v3\judgments.md"
+JUDGE = os.path.join(os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3"), "judgments.md")
 MAX_GAP = 30          # 同一会话里轮次差 ≤ 30 才算一条边
 
 def load():

@@ -3,7 +3,7 @@
 用法：python mark_used.py J-0079 yes|no "备注"
 """
 import io, os, sys, datetime
-BASE = r"E:\dsh-memory-v3"
+BASE = os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3")
 path = os.path.join(BASE, "staging", "query-useful.tsv")
 os.makedirs(os.path.dirname(path), exist_ok=True)
 if len(sys.argv) < 3:

@@ -7,7 +7,8 @@ import io, os, re, sys, glob
 from collections import Counter
 import numpy as np
 
-SESS = r"E:\dsh-memory-v3\sessions"
+MEMORY_DIR = os.environ.get("DSH_MEMORY_V3_DIR", r"E:\dsh-memory-v3")
+SESS = os.path.join(MEMORY_DIR, "sessions")
 STOP = ["怎么","什么","为什么","如何","多少","要不要","有没有","是不是","能不能",
         "时候","一下","可以","应该","需要","的话","我们","你们","还是","或者",
         "因为","所以","但是","而且","这个","那个","这种","那种","一个","一种"]
@@ -70,7 +71,7 @@ class SessionIndex:
 
 def _log(q, res, dt):
     import datetime
-    path = r"E:\dsh-memory-v3\staging\session-log.tsv"
+    path = os.path.join(MEMORY_DIR, "staging", "session-log.tsv")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     hits = " | ".join(f"{f}:{ln}" for f, ln, s, _ in res[:3])

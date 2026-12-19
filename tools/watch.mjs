@@ -22,7 +22,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 
-const ROOT = 'E:\\dsh-memory-v3'
+const ROOT = process.env.DSH_MEMORY_V3_DIR || 'E:\\dsh-memory-v3'
 const DSH_HOME = process.env.DSH_HOME || 'E:\\dsh-home'
 const PROJ_CACHE = path.join(DSH_HOME, 'storages', 'session_projcache', 'sessions')
 const BILI = 'C:\\Users\\Administrator\\.dsh\\bili-duty'
